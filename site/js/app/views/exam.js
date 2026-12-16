@@ -5,7 +5,16 @@
 import { getSubject, loadSubjects } from '../../subjects/index.js';
 import { createRng, randomSeed } from '../../core/rng.js';
 import { checkAnswer } from '../../core/contract.js';
-import { getExamConfig, evaluateExam, getScoreGrade } from '../../core/scoring.js';
+import {
+  getExamConfig,
+  evaluateExam,
+  getScoreGrade,
+  resolveBlokGroup,
+  isBlockSubject,
+  getUnitDimWeights,
+  getAdmissionForecast,
+  BLOCK_SECTIONS_GENERIC,
+} from '../../core/scoring.js';
 import { haptic } from '../../core/native.js';
 import {
   loadState,
@@ -50,23 +59,23 @@ function buildScoreInsight(evaluation) {
   const pct100 = (scaledScore / scaledMax) * 100;
   const parts = [];
 
-  if (pct100 >= 85) {
+  if (pct100 > 80) {
     parts.push(t('resultsInsightTopTier'));
   } else {
-    let target = 40;
+    let target = 30.1;
     let tierName = t('gradeSatisfactoryLabel');
-    if (pct100 >= 65) {
-      target = 85;
+    if (pct100 > 60) {
+      target = 80.1;
       tierName = t('gradeExcellentLabel');
-    } else if (pct100 >= 40) {
-      target = 65;
+    } else if (pct100 > 30) {
+      target = 60.1;
       tierName = t('gradeGoodLabel');
     }
     const targetScaled = (target / 100) * scaledMax;
     const missingScaled = Math.max(0.5, targetScaled - scaledScore);
     const ptsPerRaw = rawMax > 0 ? scaledMax / rawMax : 2.5;
     const neededRaw = Math.max(1, Math.ceil(missingScaled / ptsPerRaw));
-    parts.push(t('resultsInsightNextTier', { tier: tierName, target: Math.round(targetScaled), pts: neededRaw }));
+    parts.push(t('resultsInsightNextTier', { tier: tierName, target: Math.ceil(targetScaled), pts: neededRaw }));
   }
 
   const weakest = topicBreakdown?.[0];
@@ -143,59 +152,88 @@ export async function renderExamView(container, { params, query, navigate, setKe
   // Setup state
   let selectedSector = 'ru-sector';
   let selectedSource = ['0903', '1503'].includes(sourceParam) ? sourceParam : 'generated';
+  let selectedCoeff = 1; // 1 | 1.5 (for single-subject Blok exams)
   let untimedMode = false;
 
-  async function buildSessionTasks(chosenTarget, chosenSource, sectorChoice, isUntimed) {
+  async function buildSessionTasks(chosenTarget, chosenSource, sectorChoice, isUntimed, coeffChoice = 1) {
     const seed = randomSeed();
     const rng = createRng(seed);
     const tasks = [];
     const sections = [];
     let durationMin = 60;
     let title = '';
+    let examMode = 'buraxilis';
+    let coefficient = 1;
 
     if (chosenTarget === 'all') {
-      const SECTOR_MAP = {
-        'ru-sector': { ids: ['ru', 'math', 'en'], titleKey: 'examSectorRuTitle', mins: 180 },
-        'az-sector': { ids: ['az', 'math', 'en'], titleKey: 'examSectorAzTitle', mins: 180 },
-        'all-4':     { ids: ['ru', 'az', 'math', 'en'], titleKey: 'examSectorAllTitle', mins: 240 },
-        'group-1':   { ids: ['math', 'physics', 'informatics'], titleKey: 'examSectorGroup1Title', mins: 180 },
-        'group-2':   { ids: ['math', 'geography', 'history'], titleKey: 'examSectorGroup2Title', mins: 180 },
-        'group-3':   { ids: ['ru', 'history', 'az'], titleKey: 'examSectorGroup3Title', mins: 180 },
-        'group-4':   { ids: ['biology', 'chemistry', 'physics'], titleKey: 'examSectorGroup4Title', mins: 180 },
-      };
-      const spec = SECTOR_MAP[sectorChoice] || SECTOR_MAP['ru-sector'];
-      const subjectIds = spec.ids;
-      title = t(spec.titleKey);
-      durationMin = spec.mins;
-
-      for (const sid of subjectIds) {
-        const mod = allSubjects[sid];
-        if (!mod) continue;
-        const startIdx = tasks.length;
-        const subTasks = await loadSubjectTasksForExam(mod, chosenSource, rng.fork(sid));
-        tasks.push(...subTasks);
-        if (subTasks.length > 0) {
-          sections.push({
-            title: subjectTitle(sid),
-            subjectId: sid,
-            from: startIdx,
-            to: tasks.length - 1,
-          });
+      const blokGroup = resolveBlokGroup(sectorChoice);
+      if (blokGroup) {
+        examMode = 'blok-full';
+        title = t(`examSector_${blokGroup.id}_title`) !== `examSector_${blokGroup.id}_title`
+          ? t(`examSector_${blokGroup.id}_title`)
+          : blokGroup.label;
+        durationMin = blokGroup.mins;
+        for (const entry of blokGroup.subjects) {
+          const mod = allSubjects[entry.id];
+          if (!mod) continue;
+          const startIdx = tasks.length;
+          const subTasks = await loadSubjectTasksForExam(mod, 'generated', rng.fork(entry.id), { blok: true });
+          tasks.push(...subTasks);
+          if (subTasks.length > 0) {
+            sections.push({
+              title: `${subjectTitle(entry.id)} (×${entry.coeff})`,
+              subjectId: entry.id,
+              coeff: entry.coeff,
+              from: startIdx,
+              to: tasks.length - 1,
+            });
+          }
+        }
+      } else {
+        const SECTOR_MAP = {
+          'ru-sector': { ids: ['ru', 'math', 'en'], titleKey: 'examSectorRuTitle', mins: 180 },
+          'az-sector': { ids: ['az', 'math', 'en'], titleKey: 'examSectorAzTitle', mins: 180 },
+          'all-4':     { ids: ['ru', 'az', 'math', 'en'], titleKey: 'examSectorAllTitle', mins: 240 },
+        };
+        const spec = SECTOR_MAP[sectorChoice] || SECTOR_MAP['ru-sector'];
+        examMode = 'buraxilis-full';
+        title = t(spec.titleKey);
+        durationMin = spec.mins;
+        for (const sid of spec.ids) {
+          const mod = allSubjects[sid];
+          if (!mod) continue;
+          const startIdx = tasks.length;
+          const subTasks = await loadSubjectTasksForExam(mod, chosenSource, rng.fork(sid), { blok: false });
+          tasks.push(...subTasks);
+          if (subTasks.length > 0) {
+            sections.push({
+              title: subjectTitle(sid),
+              subjectId: sid,
+              coeff: 1,
+              from: startIdx,
+              to: tasks.length - 1,
+            });
+          }
         }
       }
     } else {
       const mod = allSubjects[chosenTarget];
       const cfg = getExamConfig(mod);
+      const isBlok = isBlockSubject(chosenTarget);
+      examMode = isBlok ? 'blok' : 'buraxilis';
+      coefficient = isBlok && Number(coeffChoice) === 1.5 ? 1.5 : 1;
       const locSubj = subjectTitle(chosenTarget);
-      title = chosenSource !== 'generated'
+      const coeffSuffix = isBlok && coefficient === 1.5 ? ' (×1.5)' : '';
+      title = (chosenSource !== 'generated'
         ? t('examTitleOrig', { subject: locSubj, date: chosenSource === '0903' ? '09.03.2026' : '15.03.2026' })
-        : t('examTitleGen', { subject: locSubj });
-      durationMin = cfg.durationMin || 60;
-      const subTasks = await loadSubjectTasksForExam(mod, chosenSource, rng);
+        : t('examTitleGen', { subject: locSubj })) + coeffSuffix;
+      durationMin = cfg.durationMin || (isBlok ? 90 : 60);
+      const subTasks = await loadSubjectTasksForExam(mod, chosenSource, rng, { blok: isBlok });
       tasks.push(...subTasks);
 
-      if (Array.isArray(cfg.sections) && cfg.sections.length > 0 && tasks.length >= 20) {
-        for (const sec of cfg.sections) {
+      const secSource = isBlok && (!cfg.sections || cfg.sections.length === 0) ? BLOCK_SECTIONS_GENERIC : cfg.sections;
+      if (Array.isArray(secSource) && secSource.length > 0 && tasks.length >= 20) {
+        for (const sec of secSource) {
           if (sec.from < tasks.length) {
             sections.push({
               title: sec.title,
@@ -221,6 +259,8 @@ export async function renderExamView(container, { params, query, navigate, setKe
       subjectId: chosenTarget,
       source: chosenSource,
       sector: sectorChoice,
+      examMode,
+      coefficient,
       untimed: Boolean(isUntimed),
       title,
       seed,
@@ -237,8 +277,8 @@ export async function renderExamView(container, { params, query, navigate, setKe
     };
   }
 
-  async function loadSubjectTasksForExam(mod, sourceMode, rng) {
-    if (sourceMode === '0903' || sourceMode === '1503') {
+  async function loadSubjectTasksForExam(mod, sourceMode, rng, { blok = false } = {}) {
+    if (!blok && (sourceMode === '0903' || sourceMode === '1503')) {
       const origs = mod.originals ? await mod.originals() : [];
       const tag = sourceMode === '0903' ? '09.03' : '15.03';
       const filtered = origs.filter((o) => {
@@ -252,12 +292,14 @@ export async function renderExamView(container, { params, query, navigate, setKe
         }));
       }
     }
-    const rawList = mod.buildExam ? mod.buildExam(rng) : [];
+    const rawList = blok && typeof mod.buildBlockExam === 'function'
+      ? mod.buildBlockExam(rng)
+      : (mod.buildExam ? mod.buildExam(rng) : []);
     return rawList.map((tObj, i) => {
       const copy = { ...tObj };
       copy.subject ??= mod.id;
       copy.source ??= 'generated';
-      copy.id ??= `${mod.id}.exam#${rng.seed}-${i + 1}`;
+      copy.id ??= `${mod.id}.${blok ? 'blok' : 'exam'}#${rng.seed}-${i + 1}`;
       return copy;
     });
   }
@@ -299,8 +341,15 @@ export async function renderExamView(container, { params, query, navigate, setKe
     }, 1000);
   }
 
-  function computeEvaluation(chosenTarget, tasks, responses) {
+  function computeEvaluation(chosenTarget, tasks, responses, meta = {}) {
     if (chosenTarget === 'all') {
+      const blokGroup = resolveBlokGroup(meta.sector);
+      const isBlokFull = Boolean(blokGroup) || meta.examMode === 'blok-full';
+      const coeffBySubj = new Map();
+      if (blokGroup) {
+        for (const s of blokGroup.subjects) coeffBySubj.set(s.id, s.coeff);
+      }
+
       const bySubj = new Map();
       for (const tObj of tasks) {
         if (!bySubj.has(tObj.subject)) bySubj.set(tObj.subject, []);
@@ -310,20 +359,38 @@ export async function renderExamView(container, { params, query, navigate, setKe
       let totalScaled = 0;
       let totalScaledMax = 0;
       let totalRawEarned = 0;
+      let totalNetRaw = 0;
+      let totalPenalty = 0;
       let totalRawMax = 0;
       const allTopics = [];
+      const allItems = [];
       let cCorrect = 0, cPartial = 0, cWrong = 0, cUnans = 0, cPending = 0, cUngradedOpen = 0;
 
+      const aggBreakdown = {
+        closed: { total: 0, correct: 0, wrong: 0, unanswered: 0, earned: 0, max: 0, penalty: 0, net: 0 },
+        coded: { total: 0, correct: 0, partial: 0, wrong: 0, unanswered: 0, earned: 0, max: 0 },
+        written: { total: 0, correct: 0, partial: 0, wrong: 0, pending: 0, unanswered: 0, earned: 0, max: 0 },
+      };
+
+      const indexById = new Map(tasks.map((tk, i) => [tk.id, i]));
+
       for (const [sid, subTasks] of bySubj.entries()) {
-        const subEv = evaluateExam(subTasks, responses, allSubjects[sid]);
+        const subCoeff = isBlokFull ? (coeffBySubj.get(sid) ?? 1) : 1;
+        const subEv = evaluateExam(subTasks, responses, allSubjects[sid], {
+          mode: isBlokFull ? 'blok' : 'buraxilis',
+          coefficient: subCoeff,
+        });
         perSubject.push({
           subjectId: sid,
           title: subjectTitle(sid),
+          coefficient: subCoeff,
           ...subEv,
         });
         totalScaled += subEv.scaledScore;
         totalScaledMax += subEv.scaledMax;
         totalRawEarned += subEv.rawEarned;
+        totalNetRaw += subEv.netRawEarned;
+        totalPenalty += subEv.penalty;
         totalRawMax += subEv.rawMax;
         cCorrect += subEv.counts.correct;
         cPartial += subEv.counts.partial;
@@ -332,16 +399,55 @@ export async function renderExamView(container, { params, query, navigate, setKe
         cPending += subEv.counts.pending || 0;
         cUngradedOpen += subEv.counts.ungradedOpen || 0;
         allTopics.push(...subEv.topicBreakdown);
+
+        for (const it of subEv.itemResults) {
+          allItems.push({ ...it, index: indexById.get(it.task.id) ?? it.index });
+        }
+
+        const b = subEv.breakdown;
+        aggBreakdown.closed.total += b.closed.total;
+        aggBreakdown.closed.correct += b.closed.correct;
+        aggBreakdown.closed.wrong += b.closed.wrong;
+        aggBreakdown.closed.unanswered += b.closed.unanswered;
+        aggBreakdown.closed.earned += b.closed.earned;
+        aggBreakdown.closed.max += b.closed.max;
+        aggBreakdown.closed.penalty += b.closed.penalty;
+        aggBreakdown.closed.net += b.closed.net;
+        aggBreakdown.coded.total += b.coded.total;
+        aggBreakdown.coded.correct += b.coded.correct;
+        aggBreakdown.coded.earned += b.coded.earned;
+        aggBreakdown.coded.max += b.coded.max;
+        aggBreakdown.written.total += b.written.total;
+        aggBreakdown.written.correct += b.written.correct;
+        aggBreakdown.written.pending += b.written.pending;
+        aggBreakdown.written.earned += b.written.earned;
+        aggBreakdown.written.max += b.written.max;
       }
 
-      const baseEv = evaluateExam(tasks, responses, null);
+      aggBreakdown.closed.penalty = Math.round(aggBreakdown.closed.penalty * 100) / 100;
+      aggBreakdown.closed.net = Math.round(aggBreakdown.closed.net * 100) / 100;
+      aggBreakdown.closed.earned = Math.round(aggBreakdown.closed.earned * 100) / 100;
+      aggBreakdown.coded.earned = Math.round(aggBreakdown.coded.earned * 100) / 100;
+      aggBreakdown.written.earned = Math.round(aggBreakdown.written.earned * 100) / 100;
+      allItems.sort((a, b) => a.index - b.index);
+
+      const finalScaled = Math.round(totalScaled * 10) / 10;
       return {
+        examMode: isBlokFull ? 'blok-full' : 'buraxilis-full',
+        sector: meta.sector || 'ru-sector',
+        coefficient: 1,
         rawEarned: Math.round(totalRawEarned * 100) / 100,
+        netRawEarned: Math.round(totalNetRaw * 100) / 100,
+        penalty: Math.round(totalPenalty * 100) / 100,
         rawMax: Math.round(totalRawMax * 100) / 100,
-        scaledScore: Math.round(totalScaled * 10) / 10,
+        scaledScore: finalScaled,
         scaledMax: totalScaledMax,
-        pct: totalScaledMax > 0 ? Math.round((totalScaled / totalScaledMax) * 100) : 0,
-        grade: getScoreGrade(totalScaledMax > 0 ? (totalScaled / totalScaledMax) * 100 : 0, 40),
+        pct: totalScaledMax > 0 ? Math.round((finalScaled / totalScaledMax) * 100) : 0,
+        grade: getScoreGrade(finalScaled, 30, totalScaledMax),
+        formulaText: isBlokFull
+          ? perSubject.map((ps) => `${subjectShort(ps.subjectId)}: ${ps.scaledScore}/${ps.scaledMax}`).join(' + ') + ` = ${finalScaled} / ${totalScaledMax}`
+          : perSubject.map((ps) => `${subjectShort(ps.subjectId)}: ${ps.scaledScore}`).join(' + ') + ` = ${finalScaled} / ${totalScaledMax}`,
+        breakdown: aggBreakdown,
         counts: {
           total: tasks.length,
           correct: cCorrect,
@@ -352,11 +458,13 @@ export async function renderExamView(container, { params, query, navigate, setKe
           ungradedOpen: cUngradedOpen,
         },
         topicBreakdown: allTopics.sort((a, b) => a.pct - b.pct),
-        itemResults: baseEv.itemResults,
+        itemResults: allItems,
         perSubject,
       };
     }
-    return evaluateExam(tasks, responses, allSubjects[chosenTarget]);
+    const mode = meta.examMode || (isBlockSubject(chosenTarget) ? 'blok' : 'buraxilis');
+    const coefficient = Number(meta.coefficient) === 1.5 ? 1.5 : 1;
+    return evaluateExam(tasks, responses, allSubjects[chosenTarget], { mode, coefficient });
   }
 
   function submitExam() {
@@ -369,7 +477,12 @@ export async function renderExamView(container, { params, query, navigate, setKe
 
     const tasks = session.tasks;
     const responses = session.responses || {};
-    const evaluation = computeEvaluation(session.targetId, tasks, responses);
+    const evalMeta = {
+      sector: session.sector,
+      examMode: session.examMode,
+      coefficient: session.coefficient,
+    };
+    const evaluation = computeEvaluation(session.targetId, tasks, responses, evalMeta);
 
     const elapsedSec = session.untimed
       ? Math.max(1, session.elapsedSec || 1)
@@ -378,6 +491,9 @@ export async function renderExamView(container, { params, query, navigate, setKe
     const summary = {
       id: session.id,
       targetId: session.targetId,
+      sector: session.sector || null,
+      examMode: evaluation.examMode,
+      coefficient: session.coefficient || 1,
       title: session.title,
       source: session.source,
       untimed: Boolean(session.untimed),
@@ -386,6 +502,8 @@ export async function renderExamView(container, { params, query, navigate, setKe
       scaledScore: evaluation.scaledScore,
       scaledMax: evaluation.scaledMax,
       rawEarned: evaluation.rawEarned,
+      netRawEarned: evaluation.netRawEarned,
+      penalty: evaluation.penalty || 0,
       rawMax: evaluation.rawMax,
       pct: evaluation.pct,
       counts: evaluation.counts,
@@ -475,21 +593,29 @@ export async function renderExamView(container, { params, query, navigate, setKe
                   <strong>${escapeHtml(t('examSectorAllTitle'))}</strong>
                   <span>${escapeHtml(t('examSectorAllDesc'))}</span>
                 </button>
-                <button type="button" role="radio" aria-checked="${selectedSector === 'group-1'}" class="setup-option ${selectedSector === 'group-1' ? 'is-selected' : ''}" data-sector="group-1">
-                  <strong>${escapeHtml(t('examSectorGroup1Title'))}</strong>
-                  <span>${escapeHtml(t('examSectorGroup1'))}</span>
+                <button type="button" role="radio" aria-checked="${selectedSector === 'group-1-rk'}" class="setup-option ${selectedSector === 'group-1-rk' ? 'is-selected' : ''}" data-sector="group-1-rk">
+                  <strong>${escapeHtml(t('examSector_group-1-rk_title'))}</strong>
+                  <span>${escapeHtml(t('examSector_group-1-rk_desc'))}</span>
+                </button>
+                <button type="button" role="radio" aria-checked="${selectedSector === 'group-1-ri'}" class="setup-option ${selectedSector === 'group-1-ri' ? 'is-selected' : ''}" data-sector="group-1-ri">
+                  <strong>${escapeHtml(t('examSector_group-1-ri_title'))}</strong>
+                  <span>${escapeHtml(t('examSector_group-1-ri_desc'))}</span>
                 </button>
                 <button type="button" role="radio" aria-checked="${selectedSector === 'group-2'}" class="setup-option ${selectedSector === 'group-2' ? 'is-selected' : ''}" data-sector="group-2">
-                  <strong>${escapeHtml(t('examSectorGroup2Title'))}</strong>
-                  <span>${escapeHtml(t('examSectorGroup2'))}</span>
+                  <strong>${escapeHtml(t('examSector_group-2_title'))}</strong>
+                  <span>${escapeHtml(t('examSector_group-2_desc'))}</span>
                 </button>
-                <button type="button" role="radio" aria-checked="${selectedSector === 'group-3'}" class="setup-option ${selectedSector === 'group-3' ? 'is-selected' : ''}" data-sector="group-3">
-                  <strong>${escapeHtml(t('examSectorGroup3Title'))}</strong>
-                  <span>${escapeHtml(t('examSectorGroup3'))}</span>
+                <button type="button" role="radio" aria-checked="${selectedSector === 'group-3-tc'}" class="setup-option ${selectedSector === 'group-3-tc' ? 'is-selected' : ''}" data-sector="group-3-tc">
+                  <strong>${escapeHtml(t('examSector_group-3-tc_title'))}</strong>
+                  <span>${escapeHtml(t('examSector_group-3-tc_desc'))}</span>
+                </button>
+                <button type="button" role="radio" aria-checked="${selectedSector === 'group-3-tc-az'}" class="setup-option ${selectedSector === 'group-3-tc-az' ? 'is-selected' : ''}" data-sector="group-3-tc-az">
+                  <strong>${escapeHtml(t('examSector_group-3-tc-az_title'))}</strong>
+                  <span>${escapeHtml(t('examSector_group-3-tc-az_desc'))}</span>
                 </button>
                 <button type="button" role="radio" aria-checked="${selectedSector === 'group-4'}" class="setup-option ${selectedSector === 'group-4' ? 'is-selected' : ''}" data-sector="group-4">
-                  <strong>${escapeHtml(t('examSectorGroup4Title'))}</strong>
-                  <span>${escapeHtml(t('examSectorGroup4'))}</span>
+                  <strong>${escapeHtml(t('examSector_group-4_title'))}</strong>
+                  <span>${escapeHtml(t('examSector_group-4_desc'))}</span>
                 </button>
               </div>
             </div>
@@ -573,10 +699,12 @@ export async function renderExamView(container, { params, query, navigate, setKe
     // Single-subject exam setup (100% synchronous using cached singleOrigs)
     const mod = singleSubject;
     const cfg = getExamConfig(mod);
+    const isBlok = isBlockSubject(mod.id);
     const locSubject = subjectTitle(mod.id);
     const has0903 = singleOrigs.some((o) => String(o.origin?.pdf ?? o.id).includes('09.03') || String(o.origin?.pdf ?? o.id).includes('0903'));
     const has1503 = singleOrigs.some((o) => String(o.origin?.pdf ?? o.id).includes('15.03') || String(o.origin?.pdf ?? o.id).includes('1503'));
     const introText = examDesc(mod.id, cfg.description || '');
+    const weights = getUnitDimWeights(mod.id, { mode: isBlok ? 'blok' : 'buraxilis', coefficient: isBlok ? selectedCoeff : 1 });
 
     container.innerHTML = `
       <div class="page-container page-container--narrow">
@@ -607,14 +735,37 @@ export async function renderExamView(container, { params, query, navigate, setKe
               <span class="rule-cell__lbl">${escapeHtml(t('examRuleTimer'))}</span>
             </div>
             <div class="rule-cell">
-              <span class="rule-cell__val tabular-nums">100</span>
+              <span class="rule-cell__val tabular-nums">${weights.scaledMax}</span>
               <span class="rule-cell__lbl">${escapeHtml(t('examRuleScale'))}</span>
             </div>
             <div class="rule-cell">
-              <span class="rule-cell__val">${escapeHtml(t('examRuleNoPenaltyVal'))}</span>
-              <span class="rule-cell__lbl">${escapeHtml(t('examRulePenalty'))}</span>
+              <span class="rule-cell__val tabular-nums">${isBlok ? '−¼' : escapeHtml(t('examRuleNoPenaltyVal'))}</span>
+              <span class="rule-cell__lbl">${escapeHtml(isBlok ? t('examRuleBlokPenalty') : t('examRulePenalty'))}</span>
             </div>
           </div>
+
+          <p class="exam-weight-hint mono-code text-muted tabular-nums">
+            ${escapeHtml(t(isBlok ? 'examWeightHintBlok' : 'examWeightHintBurax', {
+              perRaw: weights.perRaw,
+              perWritten: weights.perWritten,
+              pen: weights.penaltyPerWrongClosed,
+              rawMax: weights.rawMax,
+            }))}
+          </p>
+
+          ${isBlok ? `
+            <div class="setup-field">
+              <span class="setup-label">${escapeHtml(t('examCoeffLabel'))}</span>
+              <div class="setup-pills" role="group" aria-label="${escapeHtml(t('examCoeffLabel'))}">
+                <button type="button" class="seg-btn ${selectedCoeff === 1 ? 'is-active' : ''}" data-coeff="1" aria-pressed="${selectedCoeff === 1}">
+                  <span>×1.0 (${escapeHtml(t('examCoeff100'))})</span>
+                </button>
+                <button type="button" class="seg-btn ${selectedCoeff === 1.5 ? 'is-active' : ''}" data-coeff="1.5" aria-pressed="${selectedCoeff === 1.5}">
+                  <span>×1.5 (${escapeHtml(t('examCoeff150'))})</span>
+                </button>
+              </div>
+            </div>
+          ` : ''}
 
           ${(has0903 || has1503) ? `
             <div class="setup-field">
@@ -689,11 +840,18 @@ export async function renderExamView(container, { params, query, navigate, setKe
       });
     });
 
+    container.querySelectorAll('[data-coeff]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedCoeff = btn.dataset.coeff === '1.5' ? 1.5 : 1;
+        renderSetup(`[data-coeff="${selectedCoeff}"]`);
+      });
+    });
+
     container.querySelector('[data-action="begin-exam"]')?.addEventListener('click', async (e) => {
       haptic('light');
       e.currentTarget.disabled = true;
       e.currentTarget.textContent = t('examBuilding');
-      session = await buildSessionTasks(mod.id, selectedSource, selectedSector, untimedMode);
+      session = await buildSessionTasks(mod.id, selectedSource, selectedSector, untimedMode, selectedCoeff);
       if (session.tasks.length === 0) {
         container.innerHTML = `<div class="page-container"><div class="empty-card">${escapeHtml(t('examNoTasks'))} <a href="#/">${escapeHtml(t('backToHome'))}</a></div></div>`;
         return;
@@ -1113,8 +1271,47 @@ export async function renderExamView(container, { params, query, navigate, setKe
             </div>
 
             <p class="text-secondary tabular-nums">
-              ${escapeHtml(t('resultsPrimaryLine', { earned: rawEarned, max: rawMax, pct: evaluation.pct, scaled: scaledScore, scaledMax }))}
+              ${escapeHtml(t('resultsPrimaryLine', { earned: evaluation.netRawEarned ?? rawEarned, max: rawMax, pct: evaluation.pct, scaled: scaledScore, scaledMax }))}
+              ${(evaluation.penalty || 0) > 0 ? ` <span class="text-wrong mono-code">(${escapeHtml(t('resultsPenaltyTag', { pen: evaluation.penalty }))})</span>` : ''}
             </p>
+
+            ${evaluation.breakdown ? `
+              <div class="dim-ledger mono-code tabular-nums" aria-label="${escapeHtml(t('resultsDimLedgerAria'))}">
+                <div class="dim-ledger__cell">
+                  <span class="dim-ledger__lbl">${escapeHtml(t('resultsDimClosed'))}</span>
+                  <strong>${evaluation.breakdown.closed.correct}/${evaluation.breakdown.closed.total}${evaluation.examMode?.startsWith('blok') && evaluation.breakdown.closed.wrong > 0 ? ` (−${evaluation.breakdown.closed.penalty})` : ''}</strong>
+                  <span class="text-muted">${evaluation.breakdown.closed.net} ${escapeHtml(t('resultsDimPtsShort'))}</span>
+                </div>
+                <div class="dim-ledger__cell">
+                  <span class="dim-ledger__lbl">${escapeHtml(t('resultsDimCoded'))}</span>
+                  <strong>${evaluation.breakdown.coded.correct}/${evaluation.breakdown.coded.total}</strong>
+                  <span class="text-muted">${evaluation.breakdown.coded.earned} ${escapeHtml(t('resultsDimPtsShort'))}</span>
+                </div>
+                <div class="dim-ledger__cell">
+                  <span class="dim-ledger__lbl">${escapeHtml(t('resultsDimWritten'))}</span>
+                  <strong>${evaluation.breakdown.written.earned}/${evaluation.breakdown.written.max}</strong>
+                  <span class="text-muted">${evaluation.breakdown.written.total} × 2</span>
+                </div>
+                <div class="dim-ledger__cell">
+                  <span class="dim-ledger__lbl">${escapeHtml(t('resultsDimTotal'))}</span>
+                  <strong>${scaledScore} / ${scaledMax}</strong>
+                  <span class="text-muted">${evaluation.examMode?.startsWith('blok') ? `×${evaluation.coefficient || 1}` : 'DİM I'}</span>
+                </div>
+              </div>
+              ${evaluation.formulaText ? `<div class="dim-formula-line mono-code text-muted tabular-nums">${escapeHtml(evaluation.formulaText)}</div>` : ''}
+            ` : ''}
+
+            ${(() => {
+              if (scaledMax !== 300 && scaledMax !== 400) return '';
+              const fc = getAdmissionForecast(loadState().exams || []);
+              if (scaledMax === 400) {
+                const ok = scaledScore >= 100 ? 'ok' : scaledScore >= 50 ? 'warn' : 'bad';
+                return `<div class="dim-konkurs-note dim-konkurs-note--${ok} mono-code">${escapeHtml(t(`resultsBlokKonkurs_${ok}`, { score: scaledScore }))}${fc.hasBoth ? ` · ${escapeHtml(t('resultsTotal700Short', { total: fc.total700 }))}` : ''}</div>`;
+              }
+              return fc.hasBoth
+                ? `<div class="dim-konkurs-note dim-konkurs-note--${fc.status === 'eligible' ? 'ok' : fc.status === 'reduced' ? 'warn' : 'bad'} mono-code">${escapeHtml(t('resultsTotal700Short', { total: fc.total700 }))}</div>`
+                : '';
+            })()}
 
             ${scoreInsight ? `<p class="results-insight">${escapeHtml(scoreInsight)}</p>` : ''}
 
@@ -1145,19 +1342,26 @@ export async function renderExamView(container, { params, query, navigate, setKe
         ${Array.isArray(perSubject) && perSubject.length > 0 ? `
           <section class="section-block">
             <div class="section-header">
-              <h2 class="section-title">${escapeHtml(t('resultsPerSubjectHeading'))}</h2>
+              <h2 class="section-title">${escapeHtml(evaluation.examMode === 'blok-full' ? t('resultsPerSubjectBlokHeading') : t('resultsPerSubjectHeading'))}</h2>
             </div>
             <div class="per-subject-results">
-              ${perSubject.map((ps) => `
+              ${perSubject.map((ps) => {
+                const barPct = ps.scaledMax > 0 ? Math.min(100, Math.round((ps.scaledScore / ps.scaledMax) * 100)) : 0;
+                const coeffBadge = ps.coefficient && ps.coefficient !== 1 ? ` <span class="badge badge--subtle mono-code">×${ps.coefficient}</span>` : '';
+                return `
                 <div class="ps-res-card subject-card--${escapeHtml(ps.subjectId)}">
                   <div class="ps-res-card__head">
-                    <strong>${escapeHtml(ps.title)}</strong>
+                    <strong>${escapeHtml(ps.title)}${coeffBadge}</strong>
                     <span class="tabular-nums"><b>${ps.scaledScore}</b> / ${ps.scaledMax}</span>
                   </div>
-                  <div class="progress-bar"><div class="progress-bar__fill" style="width:${Math.min(100, ps.scaledScore)}%"></div></div>
-                  <div class="text-muted tabular-nums">${escapeHtml(t('resultsPerSubjectMeta', { earned: ps.rawEarned, max: ps.rawMax, correct: ps.counts.correct, total: ps.counts.total }))}</div>
+                  <div class="progress-bar"><div class="progress-bar__fill" style="width:${barPct}%"></div></div>
+                  <div class="text-muted tabular-nums">
+                    ${escapeHtml(t('resultsPerSubjectMeta', { earned: ps.netRawEarned ?? ps.rawEarned, max: ps.rawMax, correct: ps.counts.correct, total: ps.counts.total }))}
+                    ${(ps.penalty || 0) > 0 ? ` · −${ps.penalty}` : ''}
+                  </div>
                 </div>
-              `).join('')}
+              `;
+              }).join('')}
             </div>
           </section>
         ` : ''}
@@ -1255,7 +1459,7 @@ export async function renderExamView(container, { params, query, navigate, setKe
     if (scoreStrong) {
       oaAnimateCounter(scoreStrong, scaledScore, { duration: 640, decimals: scaledScore % 1 !== 0 ? 1 : 0 });
     }
-    if (scaledMax > 0 && (scaledScore / scaledMax) >= 0.85) {
+    if (scaledMax > 0 && (scaledScore / scaledMax) > 0.8) {
       oaFireFxPulse('milestone', { intensity: 1.3 });
     }
 
@@ -1282,10 +1486,17 @@ export async function renderExamView(container, { params, query, navigate, setKe
             const newRes = checkAnswer(item.task, newResp);
             recordExamOpenSelfGrade(item.task, prevSelf, newResp, newRes);
 
-            const updatedEv = computeEvaluation(summary.targetId, examResults.tasks, examResults.responses);
+            const updatedEv = computeEvaluation(summary.targetId, examResults.tasks, examResults.responses, {
+              sector: summary.sector,
+              examMode: summary.examMode,
+              coefficient: summary.coefficient,
+            });
             examResults.evaluation = updatedEv;
             examResults.summary.scaledScore = updatedEv.scaledScore;
+            examResults.summary.scaledMax = updatedEv.scaledMax;
             examResults.summary.rawEarned = updatedEv.rawEarned;
+            examResults.summary.netRawEarned = updatedEv.netRawEarned;
+            examResults.summary.penalty = updatedEv.penalty || 0;
             examResults.summary.pct = updatedEv.pct;
             examResults.summary.counts = updatedEv.counts;
             syncExamScoreAndAchievements(summary.id, updatedEv);

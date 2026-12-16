@@ -165,7 +165,42 @@ async function performJsonRequest({ method = 'POST', url, apiKey = '', body = nu
     }
   }
 
-  // Web/PWA fetch fallback
+  // Hosted Web/PWA (e.g. Vercel): prefer same-origin serverless proxy (`/api/ai-chat` / `/api/ai-models`)
+  // to avoid browser CORS blocks on OpenCode Zen / Kilo Gateway. Native Tauri stays 100% independent above.
+  const isHostedHttps = typeof window !== 'undefined' &&
+    window.location?.protocol === 'https:' &&
+    window.location?.hostname !== 'tauri.localhost' &&
+    window.location?.hostname !== 'localhost' &&
+    window.location?.hostname !== '127.0.0.1';
+
+  const tryProxy = async () => {
+    const proxyPath = method === 'GET' ? '/api/ai-models' : '/api/ai-chat';
+    const allowCustom = !url.startsWith('https://opencode.ai/') && !url.startsWith('https://api.kilo.ai/');
+    const resp = await fetch(proxyPath, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, apiKey: apiKey ? apiKey.trim() : '', allowCustom, body }),
+      signal: signal || undefined,
+    });
+    if (resp.status === 404 || resp.status === 405) return null;
+    const text = await resp.text();
+    return { status: resp.status, text };
+  };
+
+  if (isHostedHttps) {
+    try {
+      const proxied = await tryProxy();
+      if (proxied) return proxied;
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        err.code = 'aborted';
+        throw err;
+      }
+      // Fall through to direct fetch
+    }
+  }
+
+  // Direct Web/PWA fetch fallback
   const headers = { Accept: 'application/json' };
   if (method === 'POST') headers['Content-Type'] = 'application/json';
   if (apiKey && apiKey.trim()) headers.Authorization = `Bearer ${apiKey.trim()}`;

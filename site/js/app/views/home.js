@@ -256,7 +256,7 @@ export async function renderHomeView(container, { setCleanup } = {}) {
               <p class="text-secondary">${escapeHtml(t('facBlocksSub'))}</p>
             </div>
             <a href="#/exam/all" class="btn btn--secondary btn--sm">
-              <span>${escapeHtml(t('btnExam'))} · I–IV</span>
+              <span>${escapeHtml(t('btnExam'))} · 400</span>
               ${icon('arrow-right', { size: 14 })}
             </a>
           </div>
@@ -271,7 +271,7 @@ export async function renderHomeView(container, { setCleanup } = {}) {
                   <div class="fac-block-card__top">
                     <span class="fac-block-card__plate mono-code" style="background:${code.color};color:${code.onColor}" aria-hidden="true">${code.num}</span>
                     <div class="fac-block-card__titles">
-                      <span class="fac-block-card__code mono-code">${code.catNo} · ${escapeHtml(meta.groupLabel || '')}</span>
+                      <span class="fac-block-card__code mono-code">${code.catNo} · ${escapeHtml(meta.dimGroup || meta.groupLabel || '')}</span>
                       <h3 class="fac-block-card__title">
                         <a href="#/subject/${meta.id}">${escapeHtml(title)}</a>
                       </h3>

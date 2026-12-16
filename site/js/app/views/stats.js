@@ -20,6 +20,7 @@ import {
   formatDurationShort,
   formatStudyTime,
 } from '../../core/telemetry.js';
+import { getAdmissionForecast } from '../../core/scoring.js';
 import { isNativeApp, exportNativeProgress, haptic } from '../../core/native.js';
 import { t, subjectTitle, subjectShort, formatDateTime, formatFormatBadge } from '../i18n.js';
 import { icon, ulduzStarSvg } from '../icons.js';
@@ -451,6 +452,30 @@ export async function renderStatsView(container, { setKeyHandler }) {
             <h2 id="stats-history-heading" class="section-title">${escapeHtml(t('statsHistoryHeading'))}</h2>
             <p class="section-subtitle">${escapeHtml(t('statsHistorySub'))}</p>
           </div>
+          ${(() => {
+            const fc = getAdmissionForecast(exams);
+            if (!fc.hasAny) return '';
+            const tone = fc.status === 'eligible' ? 'ok' : fc.status === 'reduced' ? 'warn' : fc.status === 'below' ? 'bad' : 'muted';
+            return `
+              <div class="dim-forecast-strip mono-code tabular-nums" aria-label="${escapeHtml(t('statsForecastAria'))}">
+                <div class="dim-forecast-strip__cell">
+                  <span class="text-muted">${escapeHtml(t('statsForecastBurax'))}</span>
+                  <strong>${fc.bestBuraxilis !== null ? `${fc.bestBuraxilis} / 300` : '— / 300'}</strong>
+                </div>
+                <div class="dim-forecast-strip__cell">
+                  <span class="text-muted">${escapeHtml(t('statsForecastBlok'))}</span>
+                  <strong>${fc.bestBlok !== null ? `${fc.bestBlok} / 400` : '— / 400'}</strong>
+                </div>
+                <div class="dim-forecast-strip__cell dim-forecast-strip__cell--total">
+                  <span class="text-muted">${escapeHtml(t('statsForecastTotal'))}</span>
+                  <strong>${fc.total700} / 700</strong>
+                </div>
+                <div class="dim-forecast-strip__cell">
+                  <span class="dim-konkurs-note dim-konkurs-note--${tone}">${escapeHtml(t(`statsForecastStatus_${fc.status}`))}</span>
+                </div>
+              </div>
+            `;
+          })()}
           ${exams.length === 0 ? `
             <div class="empty-card">
               <p class="text-secondary">${escapeHtml(t('statsHistoryEmpty'))}</p>

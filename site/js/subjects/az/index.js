@@ -1101,11 +1101,36 @@ export function score(tasks, earned) {
   };
 }
 
+/** 30-task DİM Blok (Group III) Azerbaijani variant: 22 closed (1 pt) + 5 extra (1 pt) + 3 written (2 pts) = 33 raw. */
+export function buildBlockExam(rng) {
+  const base = buildExam(rng);
+  const closed = base.filter((tk) => tk.format === 'single');
+  const open = base.filter((tk) => tk.format === 'open');
+  const grammarTypes = taskTypes.filter((t) => t.format === 'single' && t.id !== 'az.reading-closed');
+  const usedStems = new Set(closed.map((t) => t.stem));
+  for (let i = 0; closed.length < 27 && i < 80; i++) {
+    const tp = grammarTypes[i % grammarTypes.length];
+    const cRng = rng.fork(`az-blok-extra-${i}`);
+    const cand = finalizeTask(tp, cRng, tp.generate(cRng, { difficulty: (i % 3) + 1 }));
+    if (!usedStems.has(cand.stem)) {
+      usedStems.add(cand.stem);
+      cand.id = `az.blok#${rng.seed}-${closed.length + 1}`;
+      cand.points = 1;
+      closed.push(cand);
+    }
+  }
+  const part1 = closed.slice(0, 22).map((t, i) => ({ ...t, id: `az.blok#${rng.seed}-${i + 1}`, points: 1 }));
+  const part2 = closed.slice(22, 27).map((t, i) => ({ ...t, id: `az.blok#${rng.seed}-${23 + i}`, points: 1, noPenalty: true }));
+  const part3 = rng.shuffle(open).slice(0, 3).map((t, i) => ({ ...t, id: `az.blok#${rng.seed}-${28 + i}`, points: 2 }));
+  return [...part1, ...part2, ...part3];
+}
+
 export default {
   id: 'az',
   title: 'Азербайджанский язык',
   taskTypes,
   buildExam,
+  buildBlockExam,
   exam,
   originals: () => loadOriginals('az'),
   score,

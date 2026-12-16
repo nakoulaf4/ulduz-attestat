@@ -22,8 +22,8 @@ android {
         applicationId = "az.ulduz.attestat"
         minSdk = 24
         targetSdk = 35
-        versionCode = maxOf(tauriProperties.getProperty("tauri.android.versionCode", "3030000").toInt(), 3030000)
-        versionName = tauriProperties.getProperty("tauri.android.versionName", "3.3.0")
+        versionCode = maxOf(tauriProperties.getProperty("tauri.android.versionCode", "3040000").toInt(), 3040000)
+        versionName = tauriProperties.getProperty("tauri.android.versionName", "3.4.0")
     }
     buildTypes {
         getByName("debug") {

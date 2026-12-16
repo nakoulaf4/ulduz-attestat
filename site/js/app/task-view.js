@@ -157,18 +157,27 @@ function linkStemSentenceRefs(stemEl, availableNums) {
 }
 
 /**
- * Determine whether an open task uses DİM Math fractional rubric steps (⅓ / ½ / ⅔) vs integer steps (0 / 1 / 2).
+ * Determine whether an open task uses DİM fractional rubric steps (0, ⅓, ½, ⅔, 1 of 2 pts)
+ * vs integer steps (0, ½=1, 1=2). Stores exact 2/3 & 4/3 to avoid rounding drift (e.g. 3×⅔ = 2.0).
  */
 function getOpenScoreSteps(task) {
   const maxPts = Number(task.points ?? 2);
   const rubricText = String(task.rubric ?? '');
-  const usesFractions = maxPts === 2 && (task.subject === 'math' || /⅓|⅔|1\/3|2\/3|0[.,]67|1[.,]33/.test(rubricText));
+  const exactStemSubjects = new Set(['math', 'physics', 'chemistry', 'informatics']);
+  const usesFractions = maxPts === 2 && (exactStemSubjects.has(task.subject) || /⅓|⅔|1\/3|2\/3|0[.,]67|1[.,]33/.test(rubricText));
   if (usesFractions) {
     return [
       { pts: 0, label: formatPoints(0) },
-      { pts: 0.67, label: '0.67 (⅓)' },
+      { pts: 2 / 3, label: '0.67 (⅓)' },
       { pts: 1, label: '1 (½)' },
-      { pts: 1.33, label: '1.33 (⅔)' },
+      { pts: 4 / 3, label: '1.33 (⅔)' },
+      { pts: 2, label: formatPoints(2) },
+    ];
+  }
+  if (maxPts === 2) {
+    return [
+      { pts: 0, label: formatPoints(0) },
+      { pts: 1, label: '1 (½)' },
       { pts: 2, label: formatPoints(2) },
     ];
   }
@@ -789,15 +798,18 @@ export function mountTaskView(container, opts) {
                 <div class="open-self-grade">
                   <span class="open-self-grade__label">${escapeHtml(t('openSelfPrompt'))}</span>
                   <div class="open-self-grade__btns" role="group" aria-label="${escapeHtml(t('openSelfGroupAria'))}">
-                    ${scoreSteps.map(({ pts, label }) => `
+                    ${scoreSteps.map(({ pts, label }) => {
+                      const isSel = typeof selfPts === 'number' && !Number.isNaN(selfPts) && Math.abs(selfPts - pts) < 0.02;
+                      return `
                       <button
                         type="button"
-                        class="btn-score ${selfPts === pts ? 'is-selected' : ''}"
+                        class="btn-score ${isSel ? 'is-selected' : ''}"
                         data-action="pick-self-score"
                         data-points="${pts}"
-                        aria-pressed="${selfPts === pts}"
+                        aria-pressed="${isSel}"
                       >${escapeHtml(label)}</button>
-                    `).join('')}
+                    `;
+                    }).join('')}
                   </div>
                 </div>
               </div>

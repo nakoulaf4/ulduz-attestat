@@ -6,6 +6,7 @@ import {
   buildStandardBlockExam,
   scoreStandardBlockExam,
 } from '../_shared/block-helpers.js';
+import { extraPhysicsTypes } from './extra-2026.js';
 
 function makeCircuitSvg(r1, r2, mode, u) {
   const isSeries = mode === 'series';
@@ -535,6 +536,7 @@ const taskTypes = [
       };
     },
   },
+  ...extraPhysicsTypes,
 ];
 
 export default {

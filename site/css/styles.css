@@ -3286,6 +3286,92 @@ html.is-native-app .exam-topbar {
 .res-stat--partial b,
 .res-stat--pending b { color: var(--fac-yellow); }
 .res-stat--wrong b   { color: var(--fac-red); }
+.text-wrong { color: var(--fac-red); }
+
+/* Official DİM Score Breakdown Ledger & 700-pt Admission Forecast */
+.exam-weight-hint {
+  margin: -4px 0 18px;
+  font-size: 0.74rem;
+  line-height: 1.45;
+}
+.dim-ledger {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+}
+.dim-ledger__cell {
+  padding: 8px 10px;
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.72rem;
+}
+.dim-ledger__cell:last-child { border-right: 0; }
+.dim-ledger__lbl {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  font-size: 0.66rem;
+}
+.dim-ledger__cell strong { font-size: 0.86rem; color: var(--text-primary); }
+.dim-formula-line {
+  margin-top: 6px;
+  font-size: 0.72rem;
+  word-break: break-word;
+}
+.dim-konkurs-note {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-subtle);
+  font-size: 0.72rem;
+}
+.dim-konkurs-note--ok   { border-color: var(--fac-green); color: var(--fac-green); }
+.dim-konkurs-note--warn { border-color: var(--fac-yellow); color: var(--fac-yellow); }
+.dim-konkurs-note--bad  { border-color: var(--fac-red); color: var(--fac-red); }
+.dim-konkurs-note--muted { color: var(--text-muted); }
+
+.dim-forecast-strip {
+  margin-bottom: 16px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+.dim-forecast-strip__cell {
+  padding: 12px 14px;
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  font-size: 0.75rem;
+}
+.dim-forecast-strip__cell:last-child { border-right: 0; }
+.dim-forecast-strip__cell strong { font-size: 1rem; color: var(--text-primary); }
+.dim-forecast-strip__cell--total strong { color: var(--accent-primary, var(--fac-red)); }
+.dim-forecast-strip__cell .dim-konkurs-note { margin-top: 0; }
+
+.footer-apk-link {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.footer-apk-link:hover { color: var(--fac-red); }
+
+@media (max-width: 720px) {
+  .dim-ledger,
+  .dim-forecast-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dim-ledger__cell:nth-child(2n),
+  .dim-forecast-strip__cell:nth-child(2n) { border-right: 0; }
+  .dim-ledger__cell:nth-child(-n+2),
+  .dim-forecast-strip__cell:nth-child(-n+2) { border-bottom: 1px solid var(--border-subtle); }
+}
 .results-actions,
 .results-hero__actions {
   margin-top: 18px;

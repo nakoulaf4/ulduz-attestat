@@ -372,10 +372,15 @@ function renderMobileBottomNav(activeRouteName) {
 function renderShellFooter() {
   const footerEl = document.getElementById('app-footer');
   if (!footerEl) return;
+  const showWebApk = !isNativeApp();
   footerEl.innerHTML = `
     <div class="footer-inner">
       <span class="footer-brand-note mono-code">
         <span>${escapeHtml(t('footerNote'))}</span>
+        ${showWebApk ? `
+          <span aria-hidden="true">·</span>
+          <a href="https://github.com/nakoulaf4/ulduz-attestat/releases/latest" class="footer-apk-link" target="_blank" rel="noopener noreferrer">${escapeHtml(t('footerDownloadApk'))}</a>
+        ` : ''}
       </span>
       <span class="footer-keys hide-sm">
         <span>${escapeHtml(t('footerKeysLabel'))}</span>
@@ -434,18 +439,25 @@ async function handleRoute(shouldScrollTop = true) {
   renderShellFooter();
   renderUpdateBanner();
 
-  mainEl.innerHTML = `<div class="page-container"><div class="loading-box mono-code">${escapeHtml(t('loading'))}</div></div>`;
+  const viewHost = document.createElement('div');
+  viewHost.className = 'route-host';
+  viewHost.style.display = 'contents';
+  viewHost.innerHTML = `<div class="page-container"><div class="loading-box mono-code">${escapeHtml(t('loading'))}</div></div>`;
+  mainEl.replaceChildren(viewHost);
 
+  const isStale = () => gen !== routeGeneration;
   const ctx = {
     params: { id: second },
     query,
     navigate,
-    setKeyHandler,
-    setFocusedExamMode,
-    updateHeaderBadges,
+    isStale,
+    setKeyHandler: (fn) => { if (!isStale()) setKeyHandler(fn); },
+    setFocusedExamMode: (on) => { if (!isStale()) setFocusedExamMode(on); },
+    updateHeaderBadges: () => { if (!isStale()) updateHeaderBadges(); },
     showToast,
     setFxMode: (mode) => applyFxToApp(mode, { announce: false }),
     onShellRefresh: () => {
+      if (isStale()) return;
       applyLangToDom();
       applyUserPrefsToDom();
       renderShellHeader(activeRouteCache);
@@ -454,32 +466,38 @@ async function handleRoute(shouldScrollTop = true) {
       renderUpdateBanner();
       updateHeaderBadges();
     },
-    setCleanup: (fn) => { currentCleanup = fn; },
+    setCleanup: (fn) => {
+      if (isStale()) {
+        try { fn?.(); } catch { /* ignore */ }
+        return;
+      }
+      currentCleanup = fn;
+    },
   };
 
   try {
     if (!first) {
-      await renderHomeView(mainEl, ctx);
+      await renderHomeView(viewHost, ctx);
     } else if (first === 'subject' && second) {
-      await renderSubjectView(mainEl, ctx);
+      await renderSubjectView(viewHost, ctx);
     } else if (first === 'practice' && second) {
-      await renderPracticeView(mainEl, ctx);
+      await renderPracticeView(viewHost, ctx);
     } else if (first === 'exam' && second) {
-      await renderExamView(mainEl, ctx);
+      await renderExamView(viewHost, ctx);
     } else if (first === 'originals' && second) {
-      await renderOriginalsView(mainEl, ctx);
+      await renderOriginalsView(viewHost, ctx);
     } else if (first === 'lesson' && second) {
-      await renderLessonView(mainEl, ctx);
+      await renderLessonView(viewHost, ctx);
     } else if (first === 'mistakes') {
-      await renderMistakesView(mainEl, ctx);
+      await renderMistakesView(viewHost, ctx);
     } else if (first === 'stats') {
-      await renderStatsView(mainEl, ctx);
+      await renderStatsView(viewHost, ctx);
     } else if (first === 'ai') {
-      await renderAiView(mainEl, ctx);
+      await renderAiView(viewHost, ctx);
     } else if (first === 'settings') {
-      await renderSettingsView(mainEl, ctx);
+      await renderSettingsView(viewHost, ctx);
     } else {
-      await renderHomeView(mainEl, ctx);
+      await renderHomeView(viewHost, ctx);
     }
 
     if (gen !== routeGeneration) return;

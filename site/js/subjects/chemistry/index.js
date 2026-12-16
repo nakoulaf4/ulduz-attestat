@@ -6,6 +6,7 @@ import {
   buildStandardBlockExam,
   scoreStandardBlockExam,
 } from '../_shared/block-helpers.js';
+import { extraChemistryTypes } from './extra-2026.js';
 
 const ELEMENTS = [
   { sym: 'C', name: 'Углерод', z: 6, a: 12, period: 2, group: 'IVA' },
@@ -77,16 +78,24 @@ const taskTypes = [
         };
       }
       if (mode === 'protons') {
-        const charge = rng.pick([1, 2]);
-        const isCation = el.z >= 11 && el.z <= 20 && el.z !== 16 && el.z !== 17;
-        const eCount = isCation ? el.z - charge : el.z + charge;
-        const sign = isCation ? `${charge}+` : `${charge}-`;
-        const { options, answer } = buildNumericSingle(rng, eCount, '', [el.z, isCation ? el.z + charge : el.z - charge, el.a, eCount + 2]);
+        const validIons = [
+          { sym: 'Na', z: 11, q: 1 }, { sym: 'K', z: 19, q: 1 },
+          { sym: 'Mg', z: 12, q: 2 }, { sym: 'Ca', z: 20, q: 2 },
+          { sym: 'Al', z: 13, q: 3 }, { sym: 'Fe', z: 26, q: 2 }, { sym: 'Fe', z: 26, q: 3 },
+          { sym: 'F', z: 9, q: -1 }, { sym: 'Cl', z: 17, q: -1 },
+          { sym: 'O', z: 8, q: -2 }, { sym: 'S', z: 16, q: -2 }, { sym: 'N', z: 7, q: -3 },
+        ];
+        const ion = rng.pick(validIons);
+        const isCation = ion.q > 0;
+        const charge = Math.abs(ion.q);
+        const eCount = ion.z - ion.q;
+        const sign = charge === 1 ? (isCation ? '+' : '-') : `${charge}${isCation ? '+' : '-'}`;
+        const { options, answer } = buildNumericSingle(rng, eCount, '', [ion.z, ion.z + ion.q, eCount + 2, Math.max(1, eCount - 2)]);
         return {
-          stem: `Сколько электронов содержит ион $\\text{${el.sym}}^{${sign}}$, если порядковый номер элемента $Z = ${el.z}$?`,
+          stem: `Сколько электронов содержит ион $\\text{${ion.sym}}^{${sign}}$, если порядковый номер элемента $Z = ${ion.z}$?`,
           options,
           answer,
-          explanation: `У нейтрального атома $${el.z}$ электронов. Заряд $${sign}$ означает ${isCation ? `отдачу ${charge} электрон(ов)` : `присоединение ${charge} электрон(ов)`}, значит электронов $${eCount}$.`,
+          explanation: `У нейтрального атома $${ion.z}$ электронов. Заряд $${sign}$ означает ${isCation ? `отдачу ${charge} электрон(ов)` : `присоединение ${charge} электрон(ов)`}, значит электронов $${eCount}$.`,
           hint: 'Катион ($+$) отдаёт электроны, анион ($-$) присоединяет.',
           difficulty,
         };
@@ -425,6 +434,7 @@ const taskTypes = [
       };
     },
   },
+  ...extraChemistryTypes,
 ];
 
 export default {

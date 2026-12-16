@@ -6,6 +6,7 @@ import {
   buildStandardBlockExam,
   scoreStandardBlockExam,
 } from '../_shared/block-helpers.js';
+import { extraGeographyTypes } from './extra-2026.js';
 
 const taskTypes = [
   {
@@ -325,6 +326,7 @@ const taskTypes = [
       };
     },
   },
+  ...extraGeographyTypes,
 ];
 
 export default {

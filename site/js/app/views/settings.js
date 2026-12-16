@@ -371,8 +371,8 @@ export async function renderSettingsView(container, ctx) {
                   <span>${escapeHtml(updateBusy ? t('updateChecking') : t('updateCheckBtn'))}</span>
                 </button>
                 <button type="button" class="btn btn--ghost btn--sm" data-action="open-releases">
-                  <span>GitHub Releases</span>
-                  ${icon('arrow-right', { size: 13 })}
+                  <span>${escapeHtml(!isNativeApp() ? t('footerDownloadApk') : 'GitHub Releases')}</span>
+                  ${icon(!isNativeApp() ? 'download' : 'arrow-right', { size: 13 })}
                 </button>
                 ${otaActive ? `
                   <button type="button" class="btn btn--ghost btn--sm" data-action="clear-ota">

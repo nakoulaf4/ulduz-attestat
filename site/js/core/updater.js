@@ -14,7 +14,7 @@ import {
 } from './native.js';
 import { getSettings, updateSettings } from './storage.js';
 
-export const APP_VERSION = '3.3.0';
+export const APP_VERSION = '3.4.0';
 export const GITHUB_REPO_URL = 'https://github.com/nakoulaf4/ulduz-attestat';
 export const GITHUB_RELEASES_API = 'https://api.github.com/repos/nakoulaf4/ulduz-attestat/releases/latest';
 const AUTO_CHECK_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
@@ -108,6 +108,13 @@ export async function checkForAppUpdate({ force = false, silent = false, autoApp
     } else {
       if (typeof navigator !== 'undefined' && navigator.serviceWorker?.getRegistration) {
         navigator.serviceWorker.getRegistration().then((reg) => reg?.update()).catch(() => {});
+      }
+      // On web/Vercel, silent startup checks rely on Service Worker / hosting updates
+      // instead of spamming unauthenticated api.github.com (60 req/hr IP rate limit -> HTTP 403).
+      // Native Android/Desktop apps still run full automatic GitHub OTA checks, and users
+      // on web can still trigger a manual check via Settings (force: true).
+      if (!force) {
+        return null;
       }
       const resp = await fetch(GITHUB_RELEASES_API, {
         headers: { Accept: 'application/vnd.github+json' },

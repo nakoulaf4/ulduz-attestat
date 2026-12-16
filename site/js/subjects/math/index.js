@@ -5,6 +5,7 @@ import { equationTypes } from './equations.js';
 import { functionTypes } from './functions.js';
 import { trigonometryTypes } from './trigonometry.js';
 import { geometryTypes } from './geometry.js';
+import { calculusComplexTypes } from './calculus-complex.js';
 
 export const taskTypes = [
   ...numberTypes,
@@ -13,6 +14,7 @@ export const taskTypes = [
   ...functionTypes,
   ...trigonometryTypes,
   ...geometryTypes,
+  ...calculusComplexTypes,
 ];
 
 const BY_ID = new Map(taskTypes.map((t) => [t.id, t]));
@@ -69,7 +71,7 @@ export function buildExam(rng) {
   const codedTasks = codedIds.map((id, i) => makeTask(rng, id, 2, 1, 13 + i));
 
   const writtenSpec = [
-    [rng.pick(['math.rational-motion-eq', 'math.linear-eq-table']), 3],
+    [rng.pick(['math.rational-motion-eq', 'math.linear-eq-table', 'math.mixture-work']), 3],
     [rng.pick(['math.linear-system-word', 'math.percent-word']), 2],
     [rng.pick(['math.parabola-right-tri', 'math.midpoint-param']), 3],
     [rng.pick(['math.parallel-angles', 'math.ships-similarity']), 3],
@@ -84,11 +86,41 @@ export function buildExam(rng) {
   return [...closedTasks, ...codedTasks, ...writtenTasks];
 }
 
+/**
+ * Assemble a 30-task DİM Blok (Stage II, Groups I & II) Math variant:
+ * 22 closed (1 pt) + 5 coded short (1 pt) + 3 extended (2 pts) = 33 raw pts (incl. calculus & complex numbers).
+ */
+export function buildBlockExam(rng) {
+  const allSingle = rng.shuffle(taskTypes.filter((t) => t.format === 'single').map((t) => t.id));
+  const priorityBlok = ['math.derivative-point', 'math.definite-integral', 'math.complex-ops', 'math.circle-equation'];
+  const closedSet = new Set(priorityBlok.filter((id) => BY_ID.has(id)));
+  for (const id of allSingle) {
+    if (closedSet.size >= 22) break;
+    closedSet.add(id);
+  }
+  const closed = rng.shuffle([...closedSet]).slice(0, 22).map((id, i) =>
+    makeTask(rng, id, i < 8 ? 1 : i < 16 ? 2 : 3, 1, i)
+  );
+
+  const allShort = rng.shuffle(taskTypes.filter((t) => t.format === 'short').map((t) => t.id));
+  const priorityShort = ['math.tangent-slope', 'math.mixture-work', 'math.extremum-short'];
+  const shortSet = new Set(priorityShort.filter((id) => BY_ID.has(id)));
+  for (const id of allShort) {
+    if (shortSet.size >= 8) break;
+    shortSet.add(id);
+  }
+  const pickedShort = rng.shuffle([...shortSet]).slice(0, 8);
+  const coded = pickedShort.slice(0, 5).map((id, i) => makeTask(rng, id, 2, 1, 22 + i));
+  const written = pickedShort.slice(5, 8).map((id, i) => makeTask(rng, id, 3, 2, 27 + i));
+  return [...closed, ...coded, ...written];
+}
+
 export default {
   id: 'math',
   title: 'Математика',
   taskTypes,
   buildExam,
+  buildBlockExam,
   originals: () => loadOriginals('math'),
   exam: {
     durationMin: 60,

@@ -1,29 +1,29 @@
 # Self-Test Report: `ru` (Русский язык)
 
 - **Status**: **PASS**
-- **Seeds per TaskType**: 200
+- **Seeds per TaskType**: 150
 - **Exam runs**: 10
 - **TaskTypes count**: 14
 - **Originals count**: 60 ({"Attestat_all_09.03.2026_1773051095.pdf":30,"Attestat_all_15.03.2026_1773569675.pdf":30})
 
-## 1. TaskType Generators (200 seeds each)
+## 1. TaskType Generators (150 seeds each)
 
 | TaskType ID | Topic | Format | Valid / N | Determ. | Unique | Dup % | Errors |
 |---|---|---|---|---|---|---|---|
-| `ru.phonetics` | Фонетика и орфоэпия | `single` | 200/200 | YES | 200 | 0% | 0 |
-| `ru.ortho-signs` | Орфография | `single` | 200/200 | YES | 200 | 0% | 0 |
-| `ru.ortho-roots-affixes` | Орфография | `single` | 200/200 | YES | 200 | 0% | 0 |
-| `ru.morphemics-wordform` | Морфемика и словообразование | `single` | 200/200 | YES | 200 | 0% | 0 |
-| `ru.lexics-norms` | Лексика и культура речи | `single` | 200/200 | YES | 199 | 0.5% | 0 |
-| `ru.morph-noun-adj-num` | Морфология | `single` | 200/200 | YES | 200 | 0% | 0 |
-| `ru.morph-pronoun-adverb` | Морфология | `single` | 200/200 | YES | 199 | 0.5% | 0 |
-| `ru.morph-verb` | Морфология | `single` | 200/200 | YES | 200 | 0% | 0 |
-| `ru.morph-service` | Морфология | `single` | 200/200 | YES | 196 | 2% | 0 |
-| `ru.syntax-word-phrase` | Синтаксис и пунктуация | `single` | 200/200 | YES | 200 | 0% | 0 |
-| `ru.syntax-simple` | Синтаксис и пунктуация | `single` | 200/200 | YES | 200 | 0% | 0 |
-| `ru.syntax-complex` | Синтаксис и пунктуация | `single` | 200/200 | YES | 199 | 0.5% | 0 |
-| `ru.reading-closed` | Работа с текстом | `single` | 200/200 | YES | 200 | 0% | 0 |
-| `ru.reading-open` | Работа с текстом | `open` | 200/200 | YES | 59 | 70.5% | 0 |
+| `ru.phonetics` | Фонетика и орфоэпия | `single` | 150/150 | YES | 150 | 0% | 0 |
+| `ru.ortho-signs` | Орфография | `single` | 150/150 | YES | 150 | 0% | 0 |
+| `ru.ortho-roots-affixes` | Орфография | `single` | 150/150 | YES | 150 | 0% | 0 |
+| `ru.morphemics-wordform` | Морфемика и словообразование | `single` | 150/150 | YES | 150 | 0% | 0 |
+| `ru.lexics-norms` | Лексика и культура речи | `single` | 150/150 | YES | 150 | 0% | 0 |
+| `ru.morph-noun-adj-num` | Морфология | `single` | 150/150 | YES | 150 | 0% | 0 |
+| `ru.morph-pronoun-adverb` | Морфология | `single` | 150/150 | YES | 149 | 0.7% | 0 |
+| `ru.morph-verb` | Морфология | `single` | 150/150 | YES | 150 | 0% | 0 |
+| `ru.morph-service` | Морфология | `single` | 150/150 | YES | 146 | 2.7% | 0 |
+| `ru.syntax-word-phrase` | Синтаксис и пунктуация | `single` | 150/150 | YES | 150 | 0% | 0 |
+| `ru.syntax-simple` | Синтаксис и пунктуация | `single` | 150/150 | YES | 150 | 0% | 0 |
+| `ru.syntax-complex` | Синтаксис и пунктуация | `single` | 150/150 | YES | 149 | 0.7% | 0 |
+| `ru.reading-closed` | Работа с текстом | `single` | 150/150 | YES | 150 | 0% | 0 |
+| `ru.reading-open` | Работа с текстом | `open` | 150/150 | YES | 54 | 64% | 0 |
 
 ## 2. Exam Builder (`buildExam`)
 

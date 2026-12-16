@@ -1,13 +1,17 @@
-//! Official DİM (Dövlət İmtahan Mərkəzi) 11th-grade Attestat / Buraxılış exam scoring engine.
+//! Official DİM (Dövlət İmtahan Mərkəzi) 2025–2026 exam scoring engine (Buraxılış & Blok).
 //!
-//! Aligns 100% with `docs/research.md` and `site/js/core/scoring.js`:
-//! - `math`: 25 tasks (13 closed × 1 + 5 short × 1 + 7 open × 2 = 32), `round(25/8 * W, 1)`
-//! - `ru`:   30 tasks (20 closed × 1 + 10 open × 2 = 40), `round(2.5 * W, 1)`
-//! - `az`:   30 tasks (20 closed × 1 + 10 open × 2 = 40), `round(2.5 * W, 1)`
-//! - `en`:   30 tasks (23 closed × 1 + 7 open × 2 = 37), `round(100/37 * W, 1)`
-//! - Zero negative marking: wrong or unanswered items never deduct points.
-//! - Grade thresholds on 100-point scale: `< 10` (below), `10..40` (college-min),
-//!   `40..65` (satisfactory), `65..85` (good), `>= 85` (excellent).
+//! Aligns 100% with `site/js/core/scoring.js`:
+//! - **Stage I (Buraxılış, 100 per subject, 300 total, ZERO negative marking):**
+//!   - `math`: 25 tasks (13 closed × 1 + 5 short × 1 + 7 open × 2 = 32), `round(25/8 * W, 1)`
+//!   - `ru`:   30 tasks (20 closed × 1 + 10 open × 2 = 40), `round(2.5 * W, 1)`
+//!   - `az`:   30 tasks (20 closed × 1 + 10 open × 2 = 40), `round(2.5 * W, 1)`
+//!   - `en`:   30 tasks (23 closed × 1 + 7 open × 2 = 37), `round(100/37 * W, 1)`
+//! - **Stage II (Blok / Qəbul, 400 total = 150 + 150 + 100):**
+//!   - 30 tasks per subject (22 closed × 1 + 5 coded × 1 + 3 written × 2 = 33).
+//!   - −1/4 penalty on WRONG closed questions ONLY, clamped at 0 within closed section.
+//!   - Scaled: `round((100 / 33) * (max(0, D_q - Y_q / 4) + D_kod + W_open) * coeff, 1)`.
+//! - **Official MoE / DİM 5-point thresholds on 100-point scale:**
+//!   `0..10` (below), `10..=30` (college-min / «2»), `>30..=60` («3»), `>60..=80` («4»), `>80..=100` («5»).
 
 use serde::{Deserialize, Serialize};
 
@@ -18,8 +22,8 @@ pub const AZ_RAW_MAX: f64 = 40.0;
 pub const EN_RAW_MAX: f64 = 37.0;
 pub const BLOCK_RAW_MAX: f64 = 33.0;
 
-/// Target passing benchmark on the 100-point scale used across the trainer UI.
-pub const DEFAULT_PASS_THRESHOLD: f64 = 40.0;
+/// Official MoE / DİM «3» threshold on the 100-point scale (strictly > 30.0).
+pub const DEFAULT_PASS_THRESHOLD: f64 = 30.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -151,23 +155,23 @@ pub fn round_2(value: f64) -> f64 {
     (value * 100.0).round() / 100.0
 }
 
-/// Classify a scaled DİM score (`0.0..=100.0`) using the official `10 / 40 / 65 / 85` thresholds.
+/// Classify a scaled DİM score (`0.0..=100.0`) using official MoE / DİM `30 / 60 / 80` thresholds.
 pub fn classify_grade(scaled_score: f64) -> ScoreGrade {
-    if scaled_score >= 85.0 {
+    if scaled_score > 80.0 {
         ScoreGrade {
             code: "excellent".to_string(),
             label: "Отлично («5»)".to_string(),
             badge: "Высокий уровень".to_string(),
             color: "correct".to_string(),
         }
-    } else if scaled_score >= 65.0 {
+    } else if scaled_score > 60.0 {
         ScoreGrade {
             code: "good".to_string(),
             label: "Хорошо («4»)".to_string(),
             badge: "Уверенный результат".to_string(),
             color: "primary".to_string(),
         }
-    } else if scaled_score >= DEFAULT_PASS_THRESHOLD {
+    } else if scaled_score > DEFAULT_PASS_THRESHOLD {
         ScoreGrade {
             code: "satisfactory".to_string(),
             label: "Удовлетворительно («3»)".to_string(),
@@ -177,14 +181,14 @@ pub fn classify_grade(scaled_score: f64) -> ScoreGrade {
     } else if scaled_score >= 10.0 {
         ScoreGrade {
             code: "college-min".to_string(),
-            label: "Порог ссуза пройден (≥ 10 б.)".to_string(),
+            label: "Ниже порога «3» (10–30 б.)".to_string(),
             badge: "Нужно усилить подготовку".to_string(),
             color: "partial".to_string(),
         }
     } else {
         ScoreGrade {
             code: "below".to_string(),
-            label: "Ниже порога колледжа (< 10 б.)".to_string(),
+            label: "Ниже минимума (< 10 б.)".to_string(),
             badge: "Требуется подготовка".to_string(),
             color: "wrong".to_string(),
         }
@@ -240,9 +244,63 @@ pub fn score_subject(subject: &str, raw_earned: f64, raw_max: f64) -> Result<Dim
         scaled_score,
         scaled_max: 100.0,
         pct,
-        passed: scaled_score >= DEFAULT_PASS_THRESHOLD,
+        passed: scaled_score > DEFAULT_PASS_THRESHOLD,
         formula,
         grade,
+    })
+}
+
+/// Compute official DİM Stage II (Blok / Qəbul) score with −1/4 penalty on wrong closed questions ONLY.
+/// Closed-section score is clamped at 0.0 so closed errors NEVER reduce coded/open points.
+pub fn score_block_subject(
+    subject: &str,
+    closed_correct: f64,
+    closed_wrong: f64,
+    coded_earned: f64,
+    written_earned: f64,
+    coefficient: f64,
+) -> Result<DimScoreResult, String> {
+    for (name, val) in [
+        ("closed_correct", closed_correct),
+        ("closed_wrong", closed_wrong),
+        ("coded_earned", coded_earned),
+        ("written_earned", written_earned),
+        ("coefficient", coefficient),
+    ] {
+        if !val.is_finite() {
+            return Err(format!("{name} must be a finite number"));
+        }
+    }
+    let subj = Subject::parse(subject)?;
+    let coeff: f64 = if (coefficient - 1.5).abs() < 1e-6 {
+        1.5
+    } else {
+        1.0
+    };
+    let dc = closed_correct.clamp(0.0, 22.0);
+    let dw = closed_wrong.clamp(0.0, 22.0);
+    let dk = coded_earned.clamp(0.0, 5.0);
+    let wo = written_earned.clamp(0.0, 6.0);
+
+    let closed_net = (dc - dw / 4.0).max(0.0);
+    let net_raw = (closed_net + dk + wo).min(BLOCK_RAW_MAX);
+    let scaled_max = (100.0 * coeff).round();
+    let base_100 = (net_raw * (100.0 / BLOCK_RAW_MAX)).clamp(0.0, 100.0);
+    let scaled_score = round_1(base_100 * coeff).clamp(0.0, scaled_max);
+    let pct = base_100.round().clamp(0.0, 100.0) as u8;
+
+    Ok(DimScoreResult {
+        subject: subj.as_str().to_string(),
+        raw_earned: round_2(net_raw),
+        raw_max: BLOCK_RAW_MAX,
+        scaled_score,
+        scaled_max,
+        pct,
+        passed: base_100 > DEFAULT_PASS_THRESHOLD,
+        formula: format!(
+            "round((max(0, {dc} - {dw}/4) + {dk} + {wo}) * (100 / 33) * {coeff}, 1)"
+        ),
+        grade: classify_grade(base_100),
     })
 }
 
@@ -258,6 +316,26 @@ pub fn score_exam_dim(
         None => Subject::parse(&subject)?.official_raw_max(),
     };
     score_subject(&subject, raw_earned, resolved_max)
+}
+
+/// Tauri command for official DİM Blok (Stage II) scoring with −1/4 closed penalty & 1.0/1.5 coefficient.
+#[tauri::command]
+pub fn score_block_exam_dim(
+    subject: String,
+    closed_correct: f64,
+    closed_wrong: f64,
+    coded_earned: f64,
+    written_earned: f64,
+    coefficient: Option<f64>,
+) -> Result<DimScoreResult, String> {
+    score_block_subject(
+        &subject,
+        closed_correct,
+        closed_wrong,
+        coded_earned,
+        written_earned,
+        coefficient.unwrap_or(1.0),
+    )
 }
 
 #[cfg(test)]
@@ -285,11 +363,11 @@ mod tests {
     #[test]
     fn math_fractional_open_rubric_steps() {
         // 13 closed + 5 short + 2 open at 2/3 each (4/3 * 2 = 2.6666... raw points) -> 18 + 2.6666667 = 20.6666667
-        // 20.6666667 * 3.125 = 64.583333 -> 64.6
+        // 20.6666667 * 3.125 = 64.583333 -> 64.6 (official MoE/DİM: > 60.0 -> "good" «4»)
         let earned = 18.0 + (2.0 * 2.0 / 3.0) * 2.0;
         let res = score_subject("math", earned, 32.0).unwrap();
         assert_eq!(res.scaled_score, 64.6);
-        assert_eq!(res.grade.code, "satisfactory");
+        assert_eq!(res.grade.code, "good");
     }
 
     #[test]
@@ -298,9 +376,14 @@ mod tests {
         assert_eq!(ru_full.scaled_score, 100.0);
         assert_eq!(ru_full.grade.code, "excellent");
 
-        // 16 closed tasks -> 16 * 2.5 = 40.0 exact pass boundary
-        let az_pass = score_subject("az", 16.0, 40.0).unwrap();
-        assert_eq!(az_pass.scaled_score, 40.0);
+        // 12 closed tasks -> 12 * 2.5 = 30.0 (exact boundary is still "college-min" «2»)
+        let az_30 = score_subject("az", 12.0, 40.0).unwrap();
+        assert_eq!(az_30.scaled_score, 30.0);
+        assert!(!az_30.passed);
+
+        // 13 closed tasks -> 13 * 2.5 = 32.5 (> 30.0 -> "satisfactory" «3»)
+        let az_pass = score_subject("az", 13.0, 40.0).unwrap();
+        assert_eq!(az_pass.scaled_score, 32.5);
         assert!(az_pass.passed);
         assert_eq!(az_pass.grade.code, "satisfactory");
     }
@@ -309,10 +392,10 @@ mod tests {
     fn en_official_examples_match_dim_formula() {
         // Full 37 -> 100.0
         assert_eq!(score_subject("en", 37.0, 37.0).unwrap().scaled_score, 100.0);
-        // 23 closed -> 2300/37 = 62.16216... -> 62.2
+        // 23 closed -> 2300/37 = 62.16216... -> 62.2 (> 60.0 -> "good" «4»)
         let res23 = score_subject("en", 23.0, 37.0).unwrap();
         assert_eq!(res23.scaled_score, 62.2);
-        assert_eq!(res23.grade.code, "satisfactory");
+        assert_eq!(res23.grade.code, "good");
         // 10 closed -> 1000/37 = 27.02702... -> 27.0
         let res10 = score_subject("en", 10.0, 37.0).unwrap();
         assert_eq!(res10.scaled_score, 27.0);
@@ -339,17 +422,40 @@ mod tests {
     }
 
     #[test]
-    fn grade_threshold_boundaries_10_40_65_85() {
+    fn grade_threshold_boundaries_10_30_60_80() {
         assert_eq!(classify_grade(0.0).code, "below");
         assert_eq!(classify_grade(9.9).code, "below");
         assert_eq!(classify_grade(10.0).code, "college-min");
-        assert_eq!(classify_grade(39.9).code, "college-min");
-        assert_eq!(classify_grade(40.0).code, "satisfactory");
-        assert_eq!(classify_grade(64.9).code, "satisfactory");
-        assert_eq!(classify_grade(65.0).code, "good");
-        assert_eq!(classify_grade(84.9).code, "good");
-        assert_eq!(classify_grade(85.0).code, "excellent");
+        assert_eq!(classify_grade(30.0).code, "college-min");
+        assert_eq!(classify_grade(30.1).code, "satisfactory");
+        assert_eq!(classify_grade(60.0).code, "satisfactory");
+        assert_eq!(classify_grade(60.1).code, "good");
+        assert_eq!(classify_grade(80.0).code, "good");
+        assert_eq!(classify_grade(80.1).code, "excellent");
         assert_eq!(classify_grade(100.0).code, "excellent");
+    }
+
+    #[test]
+    fn blok_quarter_penalty_clamps_closed_only_and_applies_coefficient() {
+        // 16 correct closed, 4 wrong closed -> 16 - 1 = 15 net closed; + 5 coded + 6 written = 26
+        // 26 * (100/33) * 1.5 = 118.1818... -> 118.2 / 150
+        let res = score_block_subject("physics", 16.0, 4.0, 5.0, 6.0, 1.5).unwrap();
+        assert_eq!(res.raw_earned, 26.0);
+        assert_eq!(res.scaled_max, 150.0);
+        assert_eq!(res.scaled_score, 118.2);
+        assert_eq!(res.grade.code, "good"); // 78.78 base -> «4»
+
+        // Closed errors MUST NOT subtract from coded/written (1 correct, 20 wrong -> max(0, -4) = 0)
+        // 0 + 5 + 6 = 11 -> 11 * 100/33 = 33.3 / 100
+        let clamped = score_block_subject("chemistry", 1.0, 20.0, 5.0, 6.0, 1.0).unwrap();
+        assert_eq!(clamped.raw_earned, 11.0);
+        assert_eq!(clamped.scaled_score, 33.3);
+        assert!(clamped.passed);
+
+        // Perfect Blok 1.5 -> 150.0
+        let full = score_block_subject("math", 22.0, 0.0, 5.0, 6.0, 1.5).unwrap();
+        assert_eq!(full.scaled_score, 150.0);
+        assert_eq!(full.scaled_max, 150.0);
     }
 
     #[test]

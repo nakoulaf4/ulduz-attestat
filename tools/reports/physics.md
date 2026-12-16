@@ -1,27 +1,32 @@
 # Self-Test Report: `physics` (Физика)
 
 - **Status**: **PASS**
-- **Seeds per TaskType**: 200
+- **Seeds per TaskType**: 150
 - **Exam runs**: 10
-- **TaskTypes count**: 12
+- **TaskTypes count**: 17
 - **Originals count**: 0 ({})
 
-## 1. TaskType Generators (200 seeds each)
+## 1. TaskType Generators (150 seeds each)
 
 | TaskType ID | Topic | Format | Valid / N | Determ. | Unique | Dup % | Errors |
 |---|---|---|---|---|---|---|---|
-| `physics.kinematics-motion` | Кинематика | `single` | 200/200 | YES | 200 | 0% | 0 |
-| `physics.kinematics-short` | Кинематика | `short` | 200/200 | YES | 192 | 4% | 0 |
-| `physics.newton-forces` | Динамика и законы Ньютона | `single` | 200/200 | YES | 200 | 0% | 0 |
-| `physics.work-energy` | Работа, энергия и импульс | `single` | 200/200 | YES | 198 | 1% | 0 |
-| `physics.momentum-short` | Работа, энергия и импульс | `short` | 200/200 | YES | 119 | 40.5% | 0 |
-| `physics.thermodynamics` | Термодинамика и МКТ | `single` | 200/200 | YES | 197 | 1.5% | 0 |
-| `physics.ohm-circuits` | Электричество и закон Ома | `single` | 200/200 | YES | 198 | 1% | 0 |
-| `physics.electric-power-short` | Электричество и закон Ома | `short` | 200/200 | YES | 172 | 14% | 0 |
-| `physics.optics-waves` | Оптика, волны и атом | `single` | 200/200 | YES | 196 | 2% | 0 |
-| `physics.formulas-match` | Оптика, волны и атом | `match` | 200/200 | YES | 199 | 0.5% | 0 |
-| `physics.friction-inclined` | Динамика и законы Ньютона | `open` | 200/200 | YES | 90 | 55% | 0 |
-| `physics.situation-open` | Оптика, волны и атом | `open` | 200/200 | YES | 20 | 90% | 0 |
+| `physics.kinematics-motion` | Кинематика | `single` | 150/150 | YES | 150 | 0% | 0 |
+| `physics.kinematics-short` | Кинематика | `short` | 150/150 | YES | 146 | 2.7% | 0 |
+| `physics.newton-forces` | Динамика и законы Ньютона | `single` | 150/150 | YES | 150 | 0% | 0 |
+| `physics.work-energy` | Работа, энергия и импульс | `single` | 150/150 | YES | 148 | 1.3% | 0 |
+| `physics.momentum-short` | Работа, энергия и импульс | `short` | 150/150 | YES | 101 | 32.7% | 0 |
+| `physics.thermodynamics` | Термодинамика и МКТ | `single` | 150/150 | YES | 147 | 2% | 0 |
+| `physics.ohm-circuits` | Электричество и закон Ома | `single` | 150/150 | YES | 148 | 1.3% | 0 |
+| `physics.electric-power-short` | Электричество и закон Ома | `short` | 150/150 | YES | 134 | 10.7% | 0 |
+| `physics.optics-waves` | Оптика, волны и атом | `single` | 150/150 | YES | 148 | 1.3% | 0 |
+| `physics.formulas-match` | Оптика, волны и атом | `match` | 150/150 | YES | 149 | 0.7% | 0 |
+| `physics.friction-inclined` | Динамика и законы Ньютона | `open` | 150/150 | YES | 80 | 46.7% | 0 |
+| `physics.situation-open` | Оптика, волны и атом | `open` | 150/150 | YES | 20 | 86.7% | 0 |
+| `physics.circular-motion` | Кинематика | `single` | 150/150 | YES | 149 | 0.7% | 0 |
+| `physics.capacitor-magnetism` | Электричество и закон Ома | `single` | 150/150 | YES | 148 | 1.3% | 0 |
+| `physics.oscillations-short` | Оптика, волны и атом | `short` | 150/150 | YES | 58 | 61.3% | 0 |
+| `physics.nuclear-theory` | Оптика, волны и атом | `single` | 150/150 | YES | 148 | 1.3% | 0 |
+| `physics.open-extra` | Термодинамика и МКТ | `open` | 150/150 | YES | 31 | 79.3% | 0 |
 
 ## 2. Exam Builder (`buildExam`)
 

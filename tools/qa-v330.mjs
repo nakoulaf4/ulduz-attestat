@@ -228,7 +228,7 @@ await test('3. Settings SET 02 displays active OTA version & Reset OTA clears + 
     window.__QA_SET__ = { clearCalls: 0, reloadCalls: 0 };
     window.UlduzAndroid = {
       openUrl: () => true,
-      getActiveOtaVersion: () => '3.4.0',
+      getActiveOtaVersion: () => '3.5.0',
       confirmOtaBoot: () => true,
       reloadApp: () => {
         window.__QA_SET__.reloadCalls += 1;
@@ -245,12 +245,12 @@ await test('3. Settings SET 02 displays active OTA version & Reset OTA clears + 
         }
         if (cmd === 'check_github_update') {
           return {
-            currentVersion: '3.4.0',
-            latestVersion: '3.4.0',
+            currentVersion: '3.5.0',
+            latestVersion: '3.5.0',
             hasUpdate: false,
-            title: 'Ulduz v3.4.0',
+            title: 'Ulduz v3.5.0',
             notes: '',
-            releaseUrl: 'https://github.com/nakoulaf4/ulduz-attestat/releases/tag/v3.4.0',
+            releaseUrl: 'https://github.com/nakoulaf4/ulduz-attestat/releases/tag/v3.5.0',
             publishedAt: '',
             apkUrl: null,
             apkName: null,
@@ -273,7 +273,7 @@ await test('3. Settings SET 02 displays active OTA version & Reset OTA clears + 
     hasResetBtn: Boolean(document.querySelector('[data-action="clear-ota"]')),
   }));
 
-  assert(info.versionStrip.includes('v3.4.0 (OTA)'), `Expected v3.4.0 (OTA) in strip, got: ${info.versionStrip}`);
+  assert(info.versionStrip.includes('v3.5.0 (OTA)'), `Expected v3.5.0 (OTA) in strip, got: ${info.versionStrip}`);
   assert(info.versionStrip.includes('Android Native (OTA)'), `Expected Android Native (OTA), got: ${info.versionStrip}`);
   assert(info.hasResetBtn, 'Expected data-action="clear-ota" button when OTA is active');
 
@@ -286,7 +286,7 @@ await test('3. Settings SET 02 displays active OTA version & Reset OTA clears + 
   assert(res.reloadCalls === 1, `Expected reloadApp call=1 after clear, got ${res.reloadCalls}`);
 
   await context.close();
-  return `v3.4.0 (OTA) shown, clear_ota_update=1, reload=1`;
+  return `v3.5.0 (OTA) shown, clear_ota_update=1, reload=1`;
 });
 
 await test('4. Settings SET 02 in AZ locale has zero Cyrillic leaks', async () => {
@@ -296,7 +296,7 @@ await test('4. Settings SET 02 in AZ locale has zero Cyrillic leaks', async () =
   await page.addInitScript(() => {
     window.UlduzAndroid = {
       openUrl: () => true,
-      getActiveOtaVersion: () => '3.4.0',
+      getActiveOtaVersion: () => '3.5.0',
       confirmOtaBoot: () => true,
       reloadApp: () => true,
     };

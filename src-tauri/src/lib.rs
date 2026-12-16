@@ -13,6 +13,7 @@ pub fn run() {
     builder
         .invoke_handler(tauri::generate_handler![
             scoring::score_exam_dim,
+            scoring::score_block_exam_dim,
             storage::load_progress,
             storage::save_progress,
             storage::export_progress_file,

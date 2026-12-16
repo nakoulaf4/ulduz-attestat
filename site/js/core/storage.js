@@ -586,7 +586,10 @@ export function syncExamScoreAndAchievements(examId, evaluation) {
   if (stored) {
     Object.assign(stored, {
       scaledScore: evaluation.scaledScore,
+      scaledMax: evaluation.scaledMax ?? stored.scaledMax,
       rawEarned: evaluation.rawEarned,
+      netRawEarned: evaluation.netRawEarned ?? evaluation.rawEarned,
+      penalty: evaluation.penalty ?? 0,
       pct: evaluation.pct,
       counts: evaluation.counts,
     });

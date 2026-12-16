@@ -5,6 +5,7 @@ import {
   buildStandardBlockExam,
   scoreStandardBlockExam,
 } from '../_shared/block-helpers.js';
+import { extraHistoryTypes } from './extra-2026.js';
 
 const ANCIENT_BANK = [
   { q: 'Какое государство возникло в IX веке до н.э. вокруг озера Урмия на территории Южного Азербайджана?', ok: 'Манна', bad: ['Атропатена', 'Кавказская Албания', 'Урарту', 'Мидия'], exp: 'Маннейское государство сложилось в IX веке до н.э. со столицей Изирту.' },
@@ -278,6 +279,7 @@ const taskTypes = [
       };
     },
   },
+  ...extraHistoryTypes,
 ];
 
 export default {
